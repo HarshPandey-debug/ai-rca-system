@@ -1,0 +1,11 @@
+# AI-RCA Service Dependency Graph
+# Format: service_name: [list of dependencies]
+# Example: gateway-service depends on user-service and payment-service
+
+gateway-service:
+  - user-service
+  - payment-service
+
+user-service: []
+
+payment-service: []

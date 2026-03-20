@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+requests
+python-dotenv
+prometheus-client
+pyyaml
+pandas
+scikit-learn
+httpx

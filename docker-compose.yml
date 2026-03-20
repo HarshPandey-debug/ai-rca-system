@@ -1,0 +1,153 @@
+version: "3.9"
+
+networks:
+  rca-net:
+    driver: bridge
+
+volumes:
+  prometheus-data:
+  grafana-data:
+  rca-db:
+
+
+services:
+
+  # ─── Microservices ────────────────────────────────────────────────────────────
+
+  gateway-service:
+    build:
+      context: ./services/gateway-service
+      dockerfile: Dockerfile
+    container_name: gateway-service
+    ports:
+      - "8000:8000"
+    environment:
+      - USER_SERVICE_URL=http://user-service:8001
+      - PAYMENT_SERVICE_URL=http://payment-service:8002
+      - SERVICE_PORT=8000
+    depends_on:
+      - user-service
+      - payment-service
+    networks:
+      - rca-net
+    restart: unless-stopped
+
+  user-service:
+    build:
+      context: ./services/user-service
+      dockerfile: Dockerfile
+    container_name: user-service
+    # Port 8001 removed from host mapping; only accessible via rca-net
+    expose:
+      - "8001"
+    environment:
+      - SERVICE_PORT=8001
+    networks:
+      - rca-net
+    restart: unless-stopped
+
+  payment-service:
+    build:
+      context: ./services/payment-service
+      dockerfile: Dockerfile
+    container_name: payment-service
+    # Port 8002 removed from host mapping; only accessible via rca-net
+    expose:
+      - "8002"
+    environment:
+      - SERVICE_PORT=8002
+    networks:
+      - rca-net
+    restart: unless-stopped
+
+  # ─── RCA Engine ───────────────────────────────────────────────────────────────
+
+  rca-engine:
+    build:
+      context: .
+      dockerfile: ml_engine/Dockerfile
+    container_name: rca-engine
+    ports:
+      - "9000:9000" # FastAPI
+      - "9100:9100" # Prometheus metrics
+    environment:
+      - GATEWAY_METRICS_URL=http://gateway-service:8000/metrics
+      - USER_METRICS_URL=http://user-service:8001/metrics
+      - PAYMENT_METRICS_URL=http://payment-service:8002/metrics
+      - DB_PATH=/data/incidents.db
+    volumes:
+      - rca-db:/data
+    depends_on:
+      - gateway-service
+      - user-service
+      - payment-service
+    networks:
+      - rca-net
+    restart: unless-stopped
+
+  # ─── Prometheus ───────────────────────────────────────────────────────────────
+
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    networks:
+      - rca-net
+    restart: unless-stopped
+
+  # ─── Alertmanager ─────────────────────────────────────────────────────────────
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: alertmanager
+    ports:
+      - "9093:9093"
+    volumes:
+      - ./monitoring/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    networks:
+      - rca-net
+    restart: unless-stopped
+
+  # ─── Grafana ──────────────────────────────────────────────────────────────────
+
+  grafana:
+    image: grafana/grafana:10.4.0
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana-provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+    networks:
+      - rca-net
+    restart: unless-stopped
+
+  # ─── Traffic Generator ────────────────────────────────────────────────────────
+
+  traffic-generator:
+    build:
+      context: .
+      dockerfile: Dockerfile.traffic
+    container_name: traffic-generator
+    environment:
+      - GATEWAY_URL=http://gateway-service:8000/checkout/{}
+    depends_on:
+      - gateway-service
+    networks:
+      - rca-net
+    restart: unless-stopped

@@ -1,0 +1,18 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: "slack-notifications"
+  group_wait: 10s
+  group_interval: 10s
+  repeat_interval: 1h
+
+receivers:
+  - name: "slack-notifications"
+    slack_configs:
+      - api_url: "https://hooks.slack.com/services/TXXX/BXXX/REAL_TOKEN"
+        channel: "#alerts"
+        title: "🚨 RCA Incident Alert"
+        text: >
+          Severity: {{ .CommonLabels.severity }}
+          Alert: {{ .CommonAnnotations.summary }}

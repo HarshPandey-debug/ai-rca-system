@@ -1,0 +1,30 @@
+groups:
+  - name: rca-alerts
+    rules:
+      - alert: CriticalIncidentDetected
+        expr: rca_incident_severity_level >= 4
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "CRITICAL Incident detected in RCA Engine"
+          description: "Severity level has reached CRITICAL (4) for more than 10 seconds."
+
+      - alert: HighIncidentDetected
+        expr: rca_incident_severity_level >= 3
+        for: 30s
+        labels:
+          severity: high
+        annotations:
+          summary: "HIGH severity incident detected in RCA Engine"
+          description: "Severity level has been HIGH (3) or above for more than 30 seconds."
+
+      - alert: IncidentActive
+        # rca_incident_active has a 'root_cause' label, so we sum across all label sets
+        expr: sum(rca_incident_active) > 0
+        for: 0s
+        labels:
+          severity: warning
+        annotations:
+          summary: "An incident is currently active in the RCA Engine"
+          description: "At least one service is currently flagged as the root cause of an active incident."
